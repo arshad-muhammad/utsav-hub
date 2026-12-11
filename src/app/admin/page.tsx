@@ -30,6 +30,8 @@ import { useListings } from "@/context/ListingsContext";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { VenueCard } from "@/components/VenueCard";
+import { OsmVenueImporter } from "@/components/OsmVenueImporter";
+import type { OsmVenueCandidate } from "@/app/api/osm-venues/route";
 
 interface FormState {
   title: string;
@@ -303,6 +305,36 @@ function AdminWorkspaceForm({
   const handleLoadForEdit = (item: VenueEvent) => {
     setEditingId(item.id);
     setForm(listingToForm(item));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleLoadOsmCandidate = (candidate: OsmVenueCandidate) => {
+    setEditingId(null);
+    setForm({
+      ...DEFAULT_FORM,
+      title: candidate.suggestedTitle,
+      venueName: candidate.venueName,
+      city: candidate.city,
+      district: candidate.district,
+      category: candidate.category,
+      window: "weekend",
+      dayLabel: "Sat",
+      capacityCount: candidate.capacityCount,
+      capacityFormat: candidate.capacityFormat,
+      passesRemaining: Math.min(45, candidate.capacityCount),
+      priceAmount: candidate.category === "galleries" ? 0 : 18,
+      acoustics: `${candidate.osmTag} room profile`,
+      seating: `${candidate.capacityCount} ${candidate.capacityFormat} layout`,
+      access: candidate.accessNote,
+      summary: `Imported from OpenStreetMap (${candidate.address}).${
+        candidate.website ? ` Venue site: ${candidate.website}` : ""
+      }`,
+      photoId: candidate.photoId,
+      customImageUrl: "",
+    });
+    setStatusMessage({
+      text: `Loaded "${candidate.venueName}" from OpenStreetMap into the form. Review and publish when ready.`,
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -806,6 +838,12 @@ function AdminWorkspaceForm({
             <VenueCard item={livePreviewItem} previewOnly />
           </div>
         </div>
+
+        <OsmVenueImporter
+          existingListings={listings}
+          onLoadCandidate={handleLoadOsmCandidate}
+          onQuickImport={addListing}
+        />
 
         <section
           aria-labelledby="inventory-heading"

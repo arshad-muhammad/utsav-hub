@@ -383,8 +383,10 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
         input.mode === "attend" ? Math.max(1, Math.round(input.passCount ?? 1)) : null;
 
       if (input.mode === "attend" && requestedPasses !== null) {
-        let txOutcome: "held" | "waitlist" | "insufficient" = "held";
-        let availableCount = 0;
+        const txState: {
+          outcome: "held" | "waitlist" | "insufficient";
+          availableCount: number;
+        } = { outcome: "held", availableCount: 0 };
 
         await runTransaction(
           ref(db, `listings/${input.listingId}`),
@@ -394,18 +396,18 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
               input.listingId,
               current as Partial<VenueEvent>
             );
-            availableCount = normalized.passesRemaining;
+            txState.availableCount = normalized.passesRemaining;
 
             if (normalized.passesRemaining === 0) {
-              txOutcome = "waitlist";
+              txState.outcome = "waitlist";
               return current;
             }
             if (normalized.passesRemaining < requestedPasses) {
-              txOutcome = "insufficient";
+              txState.outcome = "insufficient";
               return;
             }
 
-            txOutcome = "held";
+            txState.outcome = "held";
             const passState = computePassState(
               normalized.capacityCount,
               normalized.passesRemaining - requestedPasses
@@ -417,15 +419,15 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
           }
         );
 
-        if (txOutcome === "insufficient") {
+        if (txState.outcome === "insufficient") {
           throw new Error(
-            `Only ${availableCount} ${
-              availableCount === 1 ? "pass" : "passes"
+            `Only ${txState.availableCount} ${
+              txState.availableCount === 1 ? "pass" : "passes"
             } remaining for this event.`
           );
         }
 
-        if (txOutcome === "waitlist") {
+        if (txState.outcome === "waitlist") {
           kind = "waitlist";
           inventoryAdjusted = false;
         } else {
