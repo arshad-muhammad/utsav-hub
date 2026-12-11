@@ -20,15 +20,28 @@ export interface OsmVenueCandidate {
 }
 
 interface NominatimPlace {
+  osm_type?: "node" | "way" | "relation";
+  osm_id?: number;
   lat: string;
   lon: string;
+  name?: string;
   display_name: string;
+  category?: string;
+  type?: string;
   boundingbox?: [string, string, string, string];
+  extratags?: Record<string, string>;
   address?: {
     city?: string;
     town?: string;
     village?: string;
+    state_district?: string;
     state?: string;
+    suburb?: string;
+    neighbourhood?: string;
+    quarter?: string;
+    road?: string;
+    house_number?: string;
+    postcode?: string;
   };
 }
 
@@ -200,6 +213,45 @@ function parseCapacity(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 10000) : fallback;
 }
 
+function buildCandidate(params: {
+  osmKey: string;
+  venueName: string;
+  category: Exclude<CategoryKey, "all">;
+  osmTag: string;
+  city: string;
+  district: string;
+  address: string;
+  capacityRaw?: string;
+  wheelchair?: string;
+  website?: string;
+  osmUrl: string;
+}): OsmVenueCandidate {
+  const defaults = CATEGORY_DEFAULTS[params.category];
+  const accessNote =
+    params.wheelchair === "yes"
+      ? "Step-free access (OSM verified)"
+      : params.wheelchair === "limited"
+      ? "Limited step-free access (OSM)"
+      : "Confirm step-free access with venue";
+
+  return {
+    osmKey: params.osmKey,
+    venueName: params.venueName,
+    suggestedTitle: `${params.venueName}: ${defaults.titleSuffix}`,
+    category: params.category,
+    capacityFormat: defaults.capacityFormat,
+    capacityCount: parseCapacity(params.capacityRaw, defaults.capacityCount),
+    city: params.city,
+    district: params.district,
+    address: params.address || `${params.district}, ${params.city}`,
+    accessNote,
+    website: params.website,
+    osmUrl: params.osmUrl,
+    osmTag: params.osmTag,
+    photoId: defaults.photoId,
+  };
+}
+
 function mapElement(
   el: OverpassElement,
   resolvedCity: string
@@ -208,7 +260,6 @@ function mapElement(
   if (!tags?.name) return null;
 
   const { category, osmTag } = classifyOsmTags(tags);
-  const defaults = CATEGORY_DEFAULTS[category];
   const district =
     tags["addr:suburb"] ||
     tags["addr:neighbourhood"] ||
@@ -224,29 +275,102 @@ function mapElement(
     .filter(Boolean)
     .join(", ");
 
-  const accessNote =
-    tags.wheelchair === "yes"
-      ? "Step-free access (OSM verified)"
-      : tags.wheelchair === "limited"
-      ? "Limited step-free access (OSM)"
-      : "Confirm step-free access with venue";
-
-  return {
+  return buildCandidate({
     osmKey: `${el.type}-${el.id}`,
     venueName: tags.name,
-    suggestedTitle: `${tags.name}: ${defaults.titleSuffix}`,
     category,
-    capacityFormat: defaults.capacityFormat,
-    capacityCount: parseCapacity(tags.capacity, defaults.capacityCount),
+    osmTag,
     city: tags["addr:city"] || resolvedCity,
     district,
-    address: address || `${district}, ${resolvedCity}`,
-    accessNote,
+    address,
+    capacityRaw: tags.capacity,
+    wheelchair: tags.wheelchair,
     website: tags.website || tags["contact:website"],
     osmUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
-    osmTag,
-    photoId: defaults.photoId,
-  };
+  });
+}
+
+const ALLOWED_NOMINATIM_AMENITIES = new Set([
+  "music_venue",
+  "concert_hall",
+  "nightclub",
+  "theatre",
+  "arts_centre",
+  "events_venue",
+  "community_centre",
+  "conference_centre",
+  "social_centre",
+  "cinema",
+  "auditorium",
+  "stadium",
+]);
+
+const ALLOWED_NOMINATIM_TOURISM = new Set(["gallery", "museum"]);
+
+function mapNominatimPlace(
+  place: NominatimPlace,
+  fallbackCity: string
+): OsmVenueCandidate | null {
+  if (place.category === "boundary" || place.category === "place") {
+    return null;
+  }
+  const type = place.type ?? "";
+  const isVenueTourism =
+    place.category === "tourism" && ALLOWED_NOMINATIM_TOURISM.has(type);
+  const isVenueAmenity =
+    (place.category === "amenity" || place.category === "leisure") &&
+    ALLOWED_NOMINATIM_AMENITIES.has(type);
+  if (!isVenueTourism && !isVenueAmenity) {
+    return null;
+  }
+
+  const venueName =
+    place.name?.trim() || place.display_name.split(",")[0]?.trim();
+  if (!venueName) return null;
+
+  const pseudoTags: Record<string, string> = {};
+  if (place.category === "tourism") {
+    pseudoTags.tourism = type === "museum" ? "gallery" : type;
+  } else {
+    pseudoTags.amenity = type;
+  }
+  const { category, osmTag } = classifyOsmTags(pseudoTags);
+
+  const addr = place.address ?? {};
+  const city =
+    addr.city ||
+    addr.town ||
+    addr.village ||
+    addr.state_district ||
+    addr.state ||
+    fallbackCity;
+  const district =
+    addr.suburb ||
+    addr.neighbourhood ||
+    addr.quarter ||
+    addr.road ||
+    "Central";
+  const streetLine = [addr.house_number, addr.road].filter(Boolean).join(" ");
+  const address = [streetLine, district, addr.postcode]
+    .filter(Boolean)
+    .join(", ");
+
+  const osmType = place.osm_type ?? "node";
+  const osmId = place.osm_id ?? Math.abs(Math.round(Number(place.lat) * 1e5));
+
+  return buildCandidate({
+    osmKey: `${osmType}-${osmId}`,
+    venueName,
+    category,
+    osmTag: place.category && place.type ? `${place.category}=${place.type}` : osmTag,
+    city,
+    district,
+    address,
+    capacityRaw: place.extratags?.capacity,
+    wheelchair: place.extratags?.wheelchair,
+    website: place.extratags?.website || place.extratags?.["contact:website"],
+    osmUrl: `https://www.openstreetmap.org/${osmType}/${osmId}`,
+  });
 }
 
 function requestIpv4Json<T>(
@@ -340,6 +464,9 @@ async function queryOverpass(
 
 export async function GET(request: NextRequest) {
   const cityInput = (request.nextUrl.searchParams.get("city") ?? "").trim();
+  const queryInput = (request.nextUrl.searchParams.get("q") ?? "").trim();
+  const isGeneralSearch = Boolean(queryInput && !cityInput);
+  const searchTerm = cityInput || queryInput;
   const formatParam = (request.nextUrl.searchParams.get("format") ?? "all") as CategoryKey;
   const format: CategoryKey = ["all", "concerts", "stage", "galleries", "rooms"].includes(
     formatParam
@@ -347,23 +474,24 @@ export async function GET(request: NextRequest) {
     ? formatParam
     : "all";
 
-  if (cityInput.length < 2) {
+  if (searchTerm.length < 2) {
     return Response.json(
-      { error: "Enter at least 2 characters for a city name." },
+      { error: "Enter at least 2 characters to search OpenStreetMap." },
       { status: 400 }
     );
   }
 
-  const cacheKey = `${cityInput.toLowerCase()}::${format}`;
+  const cacheKey = `${isGeneralSearch ? "q" : "city"}:${searchTerm.toLowerCase()}::${format}`;
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return Response.json({ ...cached.payload, cached: true });
   }
 
   try {
+    const limit = isGeneralSearch ? 10 : 1;
     const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-      cityInput
-    )}&format=jsonv2&limit=1&addressdetails=1`;
+      searchTerm
+    )}&format=jsonv2&limit=${limit}&addressdetails=1&extratags=1`;
 
     const { data: places } = await requestIpv4Json<NominatimPlace[]>(
       nominatimUrl,
@@ -372,43 +500,77 @@ export async function GET(request: NextRequest) {
         timeoutMs: 10000,
       }
     );
-    const place = places[0];
-    if (!place) {
+
+    const seenNames = new Set<string>();
+    const venues: OsmVenueCandidate[] = [];
+
+    if (isGeneralSearch) {
+      for (const p of places) {
+        const candidate = mapNominatimPlace(p, searchTerm);
+        if (!candidate) continue;
+        if (format !== "all" && candidate.category !== format) continue;
+        const dedupeKey = `${candidate.venueName.toLowerCase()}::${candidate.city.toLowerCase()}`;
+        if (seenNames.has(dedupeKey)) continue;
+        seenNames.add(dedupeKey);
+        venues.push(candidate);
+      }
+    }
+
+    const areaPlace =
+      places.find(
+        (p) => p.category === "boundary" || p.category === "place"
+      ) ?? places[0];
+
+    if (!areaPlace && venues.length === 0) {
       return Response.json(
-        { error: `Could not find coordinates for "${cityInput}".` },
+        { error: `No OpenStreetMap venues or places found for "${searchTerm}".` },
         { status: 404 }
       );
     }
 
-    const lat = Number.parseFloat(place.lat);
-    const lon = Number.parseFloat(place.lon);
-    const resolvedCity =
-      place.address?.city ||
-      place.address?.town ||
-      place.address?.village ||
-      cityInput;
+    let resolvedCity = searchTerm;
+    let source = "https://nominatim.openstreetmap.org";
 
-    const bbox = clampBbox(place.boundingbox, lat, lon);
-    const query = buildOverpassQuery(bbox, format);
-    const endpoints = pickOverpassEndpoints(lat, lon);
-    const { elements, endpoint } = await queryOverpass(query, endpoints);
+    const shouldQueryOverpass =
+      !isGeneralSearch ||
+      (areaPlace &&
+        (areaPlace.category === "boundary" || areaPlace.category === "place") &&
+        venues.length < 6);
 
-    const seenNames = new Set<string>();
-    const venues: OsmVenueCandidate[] = [];
-    for (const el of elements) {
-      const candidate = mapElement(el, resolvedCity);
-      if (!candidate) continue;
-      const dedupeKey = candidate.venueName.toLowerCase();
-      if (seenNames.has(dedupeKey)) continue;
-      seenNames.add(dedupeKey);
-      venues.push(candidate);
-      if (venues.length >= 24) break;
+    if (areaPlace) {
+      resolvedCity =
+        areaPlace.address?.city ||
+        areaPlace.address?.town ||
+        areaPlace.address?.village ||
+        (areaPlace.category === "boundary" || areaPlace.category === "place"
+          ? areaPlace.name || searchTerm
+          : searchTerm);
+    }
+
+    if (shouldQueryOverpass && areaPlace) {
+      const lat = Number.parseFloat(areaPlace.lat);
+      const lon = Number.parseFloat(areaPlace.lon);
+      const bbox = clampBbox(areaPlace.boundingbox, lat, lon);
+      const query = buildOverpassQuery(bbox, format);
+      const endpoints = pickOverpassEndpoints(lat, lon);
+      const { elements, endpoint } = await queryOverpass(query, endpoints);
+      source = endpoint;
+
+      for (const el of elements) {
+        const candidate = mapElement(el, resolvedCity);
+        if (!candidate) continue;
+        const dedupeKey = `${candidate.venueName.toLowerCase()}::${candidate.city.toLowerCase()}`;
+        if (seenNames.has(dedupeKey)) continue;
+        seenNames.add(dedupeKey);
+        venues.push(candidate);
+        if (venues.length >= 24) break;
+      }
     }
 
     const payload = {
       city: resolvedCity,
       venues,
-      source: endpoint,
+      source,
     };
     cache.set(cacheKey, {
       expiresAt: Date.now() + CACHE_TTL_MS,

@@ -2,15 +2,43 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  MapPin,
+  Plus,
+  Search,
+} from "lucide-react";
 import {
   CATEGORY_LABELS,
   FAQ_ITEMS,
   type CategoryKey,
 } from "@/data/listings";
+import type { OsmVenueCandidate } from "@/app/api/osm-venues/route";
 import { useListings } from "@/context/ListingsContext";
 import { RefractLightCanvas } from "./RefractLightCanvas";
 import { VenueCard } from "./VenueCard";
+
+function buildAdminImportHref(candidate: OsmVenueCandidate): string {
+  const params = new URLSearchParams({
+    osmName: candidate.venueName,
+    osmCity: candidate.city,
+    osmDistrict: candidate.district,
+    osmCat: candidate.category,
+    osmCap: String(candidate.capacityCount),
+    osmFmt: candidate.capacityFormat,
+    osmAddr: candidate.address,
+    osmAccess: candidate.accessNote,
+    osmTag: candidate.osmTag,
+    osmPhoto: candidate.photoId,
+  });
+  if (candidate.website) {
+    params.set("osmSite", candidate.website);
+  }
+  return `/admin?${params.toString()}`;
+}
 
 const CATEGORIES: CategoryKey[] = [
   "all",
@@ -26,6 +54,10 @@ export function LandingPageClient() {
   const [category, setCategory] = useState<CategoryKey>("all");
   const [cityFilter, setCityFilter] = useState<string>("All cities");
   const [scheduleCity, setScheduleCity] = useState<string>("All cities");
+  const [osmResults, setOsmResults] = useState<OsmVenueCandidate[]>([]);
+  const [osmSearchedQuery, setOsmSearchedQuery] = useState("");
+  const [isSearchingOsm, setIsSearchingOsm] = useState(false);
+  const [osmError, setOsmError] = useState<string | null>(null);
   const railRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -83,12 +115,66 @@ export function LandingPageClient() {
     );
   }, [listings, scheduleCity]);
 
+  const unlistedOsmResults = useMemo(() => {
+    return osmResults.filter(
+      (candidate) =>
+        !listings.some(
+          (item) =>
+            item.venueName.trim().toLowerCase() ===
+              candidate.venueName.trim().toLowerCase() &&
+            item.city.trim().toLowerCase() ===
+              candidate.city.trim().toLowerCase()
+        )
+    );
+  }, [osmResults, listings]);
+
   const heroPreviewRows = listings.slice(0, 4);
+
+  const runOsmSearch = async (searchText: string, format: CategoryKey) => {
+    const trimmed = searchText.trim();
+    if (trimmed.length < 2) {
+      setOsmResults([]);
+      setOsmSearchedQuery("");
+      setOsmError(null);
+      return;
+    }
+
+    setIsSearchingOsm(true);
+    setOsmError(null);
+    setOsmSearchedQuery(trimmed);
+    try {
+      const res = await fetch(
+        `/api/osm-venues?q=${encodeURIComponent(
+          trimmed
+        )}&format=${encodeURIComponent(format)}`
+      );
+      const data = (await res.json()) as {
+        venues?: OsmVenueCandidate[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setOsmResults([]);
+        setOsmError(data.error || "Could not search OpenStreetMap right now.");
+        return;
+      }
+      setOsmResults(data.venues ?? []);
+    } catch (err) {
+      setOsmResults([]);
+      setOsmError(
+        err instanceof Error
+          ? err.message
+          : "Could not reach OpenStreetMap search."
+      );
+    } finally {
+      setIsSearchingOsm(false);
+    }
+  };
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const target = document.getElementById("explore");
     target?.scrollIntoView({ behavior: "smooth" });
+    void runOsmSearch(query, category);
   };
 
   const scrollRail = (dir: -1 | 1) => {
@@ -277,9 +363,27 @@ export function LandingPageClient() {
           ) : (
             <div className="clear-panel" style={{ padding: "var(--space-xl)" }}>
               <p className="lead">
-                No venues or events match your current search.
+                No listed Doorlist venues or events match your current search.
               </p>
-              <div style={{ marginTop: "var(--space-md)" }}>
+              <div
+                className="hero__actions"
+                style={{ marginTop: "var(--space-md)" }}
+              >
+                {query.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={isSearchingOsm}
+                    onClick={() => void runOsmSearch(query, category)}
+                  >
+                    <Search size={16} strokeWidth={1.8} aria-hidden="true" />
+                    <span>
+                      {isSearchingOsm
+                        ? "Searching OpenStreetMap…"
+                        : `Search OpenStreetMap for "${query.trim()}"`}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn--clear"
@@ -287,11 +391,133 @@ export function LandingPageClient() {
                     setQuery("");
                     setCategory("all");
                     setCityFilter("All cities");
+                    setOsmResults([]);
+                    setOsmSearchedQuery("");
+                    setOsmError(null);
                   }}
                 >
                   Reset filters
                 </button>
               </div>
+            </div>
+          )}
+
+          {(isSearchingOsm ||
+            osmError ||
+            unlistedOsmResults.length > 0 ||
+            (osmSearchedQuery && !isSearchingOsm)) && (
+            <div style={{ marginTop: "var(--space-xl)" }}>
+              <div
+                className="section-head"
+                style={{ marginBottom: "var(--space-md)" }}
+              >
+                <div className="section-head__text">
+                  <h3>
+                    {isSearchingOsm
+                      ? `Searching OpenStreetMap for "${osmSearchedQuery}"…`
+                      : `Also on OpenStreetMap for "${osmSearchedQuery}"`}
+                  </h3>
+                  <p className="caption">
+                    Real venues from OpenStreetMap not listed on Doorlist yet.
+                  </p>
+                </div>
+                {unlistedOsmResults.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn--quiet"
+                    onClick={() => {
+                      setOsmResults([]);
+                      setOsmSearchedQuery("");
+                      setOsmError(null);
+                    }}
+                  >
+                    Clear OSM results
+                  </button>
+                )}
+              </div>
+
+              {osmError ? (
+                <div className="clear-panel" style={{ padding: "var(--space-md)" }}>
+                  <p className="caption">{osmError}</p>
+                </div>
+              ) : unlistedOsmResults.length > 0 ? (
+                <div className="cards-grid">
+                  {unlistedOsmResults.slice(0, 6).map((candidate) => (
+                    <article key={candidate.osmKey} className="venue-card">
+                      <div className="venue-card__body">
+                        <div className="venue-card__top">
+                          <span className="venue-card__cat">
+                            {CATEGORY_LABELS[candidate.category]}
+                          </span>
+                          <span className="status-pill status-pill--full">
+                            Unlisted · OSM
+                          </span>
+                        </div>
+
+                        <h4 className="venue-card__title">
+                          {candidate.venueName}
+                        </h4>
+
+                        <p className="venue-card__place">
+                          <MapPin
+                            size={13}
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                            style={{
+                              display: "inline",
+                              verticalAlign: "-2px",
+                              marginRight: "4px",
+                            }}
+                          />
+                          {candidate.address} ({candidate.city})
+                        </p>
+
+                        <p className="caption" style={{ marginTop: "var(--space-xs)" }}>
+                          {candidate.accessNote} · ~{candidate.capacityCount}{" "}
+                          {candidate.capacityFormat}
+                        </p>
+
+                        <div
+                          className="venue-card__foot"
+                          style={{ marginTop: "var(--space-md)" }}
+                        >
+                          <Link
+                            href={buildAdminImportHref(candidate)}
+                            className="venue-card__cta"
+                          >
+                            <Plus
+                              size={14}
+                              strokeWidth={1.8}
+                              aria-hidden="true"
+                            />
+                            <span>List this venue</span>
+                          </Link>
+                          <a
+                            href={candidate.osmUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="venue-card__cta"
+                          >
+                            <span>OSM map</span>
+                            <ExternalLink
+                              size={13}
+                              strokeWidth={1.8}
+                              aria-hidden="true"
+                            />
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : !isSearchingOsm ? (
+                <div className="clear-panel" style={{ padding: "var(--space-md)" }}>
+                  <p className="caption">
+                    No additional unlisted venues found on OpenStreetMap for &ldquo;
+                    {osmSearchedQuery}&rdquo;.
+                  </p>
+                </div>
+              ) : null}
             </div>
           )}
         </div>

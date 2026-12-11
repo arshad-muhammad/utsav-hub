@@ -111,10 +111,37 @@ const ENQUIRY_STATUS_LABELS: Record<EnquiryStatus, string> = {
   declined: "Declined",
 };
 
+function candidateToForm(candidate: OsmVenueCandidate): FormState {
+  return {
+    ...DEFAULT_FORM,
+    title: candidate.suggestedTitle,
+    venueName: candidate.venueName,
+    city: candidate.city,
+    district: candidate.district,
+    category: candidate.category,
+    window: "weekend",
+    dayLabel: "Sat",
+    capacityCount: candidate.capacityCount,
+    capacityFormat: candidate.capacityFormat,
+    passesRemaining: Math.min(45, candidate.capacityCount),
+    priceAmount: candidate.category === "galleries" ? 0 : 18,
+    acoustics: `${candidate.osmTag} room profile`,
+    seating: `${candidate.capacityCount} ${candidate.capacityFormat} layout`,
+    access: candidate.accessNote,
+    summary: `Imported from OpenStreetMap (${candidate.address}).${
+      candidate.website ? ` Venue site: ${candidate.website}` : ""
+    }`,
+    photoId: candidate.photoId,
+    customImageUrl: "",
+  };
+}
+
 function AdminWorkspaceForm({
   initialListing,
+  initialOsmCandidate,
 }: {
   initialListing?: VenueEvent;
+  initialOsmCandidate?: OsmVenueCandidate;
 }) {
   const {
     listings,
@@ -132,14 +159,24 @@ function AdminWorkspaceForm({
     () => initialListing?.id ?? null
   );
   const [form, setForm] = useState<FormState>(() =>
-    initialListing ? listingToForm(initialListing) : DEFAULT_FORM
+    initialListing
+      ? listingToForm(initialListing)
+      : initialOsmCandidate
+      ? candidateToForm(initialOsmCandidate)
+      : DEFAULT_FORM
   );
   const [tableFilter, setTableFilter] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     text: string;
     createdId?: string;
-  } | null>(null);
+  } | null>(() =>
+    initialOsmCandidate
+      ? {
+          text: `Loaded "${initialOsmCandidate.venueName}" from OpenStreetMap. Review and publish when ready.`,
+        }
+      : null
+  );
 
   const selectedPhoto =
     PHOTO_LIBRARY.find((p) => p.id === form.photoId) || PHOTO_LIBRARY[0];
@@ -310,28 +347,7 @@ function AdminWorkspaceForm({
 
   const handleLoadOsmCandidate = (candidate: OsmVenueCandidate) => {
     setEditingId(null);
-    setForm({
-      ...DEFAULT_FORM,
-      title: candidate.suggestedTitle,
-      venueName: candidate.venueName,
-      city: candidate.city,
-      district: candidate.district,
-      category: candidate.category,
-      window: "weekend",
-      dayLabel: "Sat",
-      capacityCount: candidate.capacityCount,
-      capacityFormat: candidate.capacityFormat,
-      passesRemaining: Math.min(45, candidate.capacityCount),
-      priceAmount: candidate.category === "galleries" ? 0 : 18,
-      acoustics: `${candidate.osmTag} room profile`,
-      seating: `${candidate.capacityCount} ${candidate.capacityFormat} layout`,
-      access: candidate.accessNote,
-      summary: `Imported from OpenStreetMap (${candidate.address}).${
-        candidate.website ? ` Venue site: ${candidate.website}` : ""
-      }`,
-      photoId: candidate.photoId,
-      customImageUrl: "",
-    });
+    setForm(candidateToForm(candidate));
     setStatusMessage({
       text: `Loaded "${candidate.venueName}" from OpenStreetMap into the form. Review and publish when ready.`,
     });
@@ -1102,13 +1118,47 @@ function AdminWorkspaceForm({
 function AdminWorkspace() {
   const searchParams = useSearchParams();
   const editParam = searchParams.get("edit");
+  const osmName = searchParams.get("osmName");
   const { getListingById, isReady } = useListings();
   const initialListing = editParam ? getListingById(editParam) : undefined;
 
+  const initialOsmCandidate: OsmVenueCandidate | undefined =
+    !editParam && osmName
+      ? {
+          osmKey: `query-${osmName}`,
+          venueName: osmName,
+          suggestedTitle: `${osmName}: Live Session`,
+          category: (["concerts", "stage", "galleries", "rooms"].includes(
+            searchParams.get("osmCat") ?? ""
+          )
+            ? searchParams.get("osmCat")
+            : "concerts") as Exclude<CategoryKey, "all">,
+          capacityFormat: (["standing", "seated", "timed", "mixed"].includes(
+            searchParams.get("osmFmt") ?? ""
+          )
+            ? searchParams.get("osmFmt")
+            : "standing") as CapacityFormat,
+          capacityCount: Math.max(
+            1,
+            Number.parseInt(searchParams.get("osmCap") ?? "200", 10) || 200
+          ),
+          city: searchParams.get("osmCity") || "London",
+          district: searchParams.get("osmDistrict") || "Central",
+          address: searchParams.get("osmAddr") || "",
+          accessNote:
+            searchParams.get("osmAccess") || "Confirm step-free access with venue",
+          website: searchParams.get("osmSite") || undefined,
+          osmUrl: "https://www.openstreetmap.org",
+          osmTag: searchParams.get("osmTag") || "venue",
+          photoId: searchParams.get("osmPhoto") || PHOTO_LIBRARY[0].id,
+        }
+      : undefined;
+
   return (
     <AdminWorkspaceForm
-      key={`${editParam ?? "new"}-${isReady ? "ready" : "ssr"}`}
+      key={`${editParam ?? osmName ?? "new"}-${isReady ? "ready" : "ssr"}`}
       initialListing={initialListing}
+      initialOsmCandidate={initialOsmCandidate}
     />
   );
 }
