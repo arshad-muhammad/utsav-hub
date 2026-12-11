@@ -1,0 +1,27 @@
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem); --text-display: clamp(2.75rem, 5vw + 1rem, 4.75rem);
+  --text-section: clamp(2rem, 2.5vw + 1rem, 3.25rem); --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.5rem); --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.3125rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: oklch(98.5% 0.004 95); --color-paper-2: oklch(96.4% 0.006 95); --color-paper-3: oklch(93.6% 0.008 95);
+  --color-ink: oklch(22% 0.035 245); --color-ink-2: oklch(37% 0.032 245); --color-muted: oklch(51% 0.022 240);
+  --color-rule: oklch(89.5% 0.008 230); --color-rule-2: oklch(93.5% 0.006 230);
+  --color-accent: oklch(49% 0.145 242); --color-accent-hi: oklch(43% 0.145 244); --color-accent-ink: oklch(99% 0.003 95); --color-accent-soft: oklch(94.5% 0.025 225); --color-focus: oklch(54% 0.16 242);
+  --color-warm: oklch(59% 0.165 32); --color-warm-soft: oklch(95.5% 0.028 34); --color-warm-ink: oklch(34% 0.08 32);
+  --color-shade: oklch(87% 0.045 215); --color-shade-2: oklch(76% 0.065 222); --color-light: oklch(99.7% 0.003 95);
+  --spec-1: oklch(78% 0.15 32); --spec-2: oklch(90% 0.15 105); --spec-3: oklch(82% 0.13 175); --spec-4: oklch(66% 0.15 270);
+  --color-slot: oklch(92% 0.025 220);
+  --edge-light: inset 0 1px 0 oklch(100% 0 0 / 0.9), inset 0 0 0 1px oklch(100% 0 0 / 0.6);
+  --shadow-card: 0 18px 44px -26px oklch(45% 0.07 235 / 0.24), 0 2px 6px -2px oklch(35% 0.04 235 / 0.08);
+  --shadow-cast: 0 26px 64px -28px oklch(48% 0.10 235 / 0.34), 0 6px 16px -4px oklch(35% 0.05 235 / 0.12);
+  --font-display: var(--font-funnel-display), "Funnel Display", ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-funnel-sans), "Funnel Sans", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 22px; --radius-inner: 14px; --radius-pill: 999px; --rule-hair: 1px;
+  --tracking-display: -0.032em; --display-weight: 500;
+}
