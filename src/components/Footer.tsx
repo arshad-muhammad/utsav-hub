@@ -20,7 +20,7 @@ export function Footer() {
 
         <div className="footer-meta">
           <p>
-            Doorlist live directory. Synced in real time via Firebase.
+            Utsav Hub live directory. Synced in real time via Firebase.
           </p>
           <p data-credits="">
             Photos:{" "}

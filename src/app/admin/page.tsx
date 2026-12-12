@@ -305,7 +305,7 @@ function AdminWorkspaceForm({
       },
       summary:
         form.summary.trim() ||
-        "Listed through the Doorlist admin workspace with verified room details.",
+        "Listed through the Utsav Hub admin workspace with verified room details.",
       image: resolvedImage,
     };
 

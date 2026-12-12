@@ -66,9 +66,9 @@ export function Navbar() {
       <header className="site-header">
         <div className="container">
           <nav className="nav-pill" aria-label="Primary navigation">
-            <Link className="wordmark" href="/" aria-label="Doorlist home">
+            <Link className="wordmark" href="/" aria-label="Utsav Hub home">
               <span className="wordmark__mark" aria-hidden="true" />
-              <span>Doorlist</span>
+              <span>Utsav Hub</span>
             </Link>
 
             <Suspense
