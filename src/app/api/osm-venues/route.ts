@@ -55,7 +55,7 @@ interface OverpassElement {
 }
 
 const REQUEST_HEADERS = {
-  "User-Agent": "Doorlist-Venue-Importer/0.1 (utsav-hub)",
+  "User-Agent": "Utsav-Hub-Venue-Importer/0.1 (utsav-hub)",
   Accept: "application/json",
 };
 

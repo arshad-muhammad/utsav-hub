@@ -363,7 +363,7 @@ export function LandingPageClient() {
           ) : (
             <div className="clear-panel" style={{ padding: "var(--space-xl)" }}>
               <p className="lead">
-                No listed Doorlist venues or events match your current search.
+                No listed Utsav Hub venues or events match your current search.
               </p>
               <div
                 className="hero__actions"
@@ -418,7 +418,7 @@ export function LandingPageClient() {
                       : `Also on OpenStreetMap for "${osmSearchedQuery}"`}
                   </h3>
                   <p className="caption">
-                    Real venues from OpenStreetMap not listed on Doorlist yet.
+                    Real venues from OpenStreetMap not listed on Utsav Hub yet.
                   </p>
                 </div>
                 {unlistedOsmResults.length > 0 && (

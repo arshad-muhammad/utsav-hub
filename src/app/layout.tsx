@@ -19,7 +19,7 @@ const funnelSans = Funnel_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Doorlist: Discover remarkable venues and live events",
+  title: "Utsav Hub: Discover remarkable venues and live events",
   description:
     "Explore open concert halls, galleries, theatres, and intimate rooms across cities, inspect room specs, and manage listings.",
 };
